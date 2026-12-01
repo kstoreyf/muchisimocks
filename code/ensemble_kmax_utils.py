@@ -88,6 +88,14 @@ ENSEMBLE_SCHEMES = {
 }
 FRESH_AT_SWEEP_CUT = {"top3_fresh"}   # schemes that swap sweep trials for their seed-1 retrains
 ENSEMBLE_SCHEME = "top3_settings"
+# 0.4-nat transfer rule (agreed 2026-11-22): a member whose best val NLL is > 0.4 nats above the best member at a cut
+# is replaced by its next-seed retrain there. {(stats, mask, nth): suffix appended}; settings schemes only, at the
+# fiducial bx / n_train. P+P_gm+B setting 2 (b1q72uvf) at kpgm0.27: seed 0 is +0.43 (2026-11-24).
+MEMBER_REPLACEMENTS = {
+    ("pk_pgm_bispec", "_kp0.37_kpgm0.27_kb0.24", 1): "_seed1",
+    ("pk_pgm_bispec", "_kp0.37_kpgm0.37_kb0.37", 2): "_seed1",   # seed 0 +0.71; seed 1 -3.410 (+0.15), 11-28
+    ("pk_pgm_bispec", "_kp0.37_kpgm0.37_kb0.11", 0): "_seed1",   # seed 0 +0.42; seed 1 -1.606 (+0.06), 11-29
+}
 
 
 def set_ensemble_scheme(name: str) -> None:
@@ -105,6 +113,8 @@ def member_suffix(nth: int, statistics: list[str], tags_mask: list[str], bx: int
                       and int(n_train) == N_TRAIN_SWEEP and "_seed" not in suffix)
     if ENSEMBLE_SCHEME in FRESH_AT_SWEEP_CUT and is_sweep_trial:
         suffix += "_seed1"
+    if ENSEMBLE_SCHEME.startswith("top3_") and int(bx) == BX and int(n_train) == N_TRAIN:
+        suffix += MEMBER_REPLACEMENTS.get(("_".join(statistics), "".join(tags_mask), nth), "")
     return suffix
 
 

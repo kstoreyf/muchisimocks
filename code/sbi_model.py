@@ -609,9 +609,15 @@ def sample_batched_isolated(
     """
     estimator = posterior.posterior_estimator
     prior = posterior.prior
+    # Draws on the GPU when one is visible (~90x faster raw draws than 1 CPU thread,
+    # code_auxiliary/bench_sample_threads.py, 2026-11-19); the support check runs on the same device and only
+    # the accepted draws come back to the CPU. CPU-only jobs are unchanged.
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    estimator.to(device)
     x = torch.as_tensor(np.asarray(x), dtype=torch.float32)
     if x.ndim == 1:
         x = x.unsqueeze(0)
+    x = x.to(device)
     n_obs = x.shape[0]
     max_draws_per_obs = int(math.ceil(n_samples / min_acceptance))
 
@@ -640,7 +646,7 @@ def sample_batched_isolated(
 
         for j, i in enumerate(active.tolist()):
             if n_acc[i] < n_samples:
-                a = cand[ok[:, j], j]
+                a = cand[ok[:, j], j].cpu()
                 accepted[i].append(a)
                 n_acc[i] += a.shape[0]
         n_drawn[active] += m
@@ -672,6 +678,7 @@ def sample_batched_isolated(
                 f"{' ...' if len(abandoned) > 20 else ''}",
                 flush=True,
             )
+    estimator.to("cpu")   # callers use the posterior on the CPU
     return samples, acceptance
 
 

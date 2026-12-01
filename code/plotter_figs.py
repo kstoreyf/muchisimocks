@@ -3023,15 +3023,28 @@ FIGC_MARKERS = {"setting 1": "o", "setting 2": "s", "setting 3": "^"}
 _RE_BEST = re.compile(r"epoch (\d+): val loss \S+ \(best (\S+),")
 
 
-def _figc_sweep_trials(dir_sweep):
-    """Trials of one sweep (incl. extension sweeps writing into the same dir; retired trials left out), sorted by best
-    val NLL: DataFrame run, best_val_loss, done."""
+# Replacement for a retired sweep trial, per sweep dir: the replacement draw in the sweep's own W&B sweep never ran
+# (W&B still counted the deleted run toward run_cap), so the first draw of the ext1 random extension (same search
+# space; array task 0, chosen before its result was known) stands in for it. See SWEEP_SIZE_NOTE.md in the sweep dir.
+FIGC_REPLACEMENT_TRIALS = {
+    "sbi_muchisimocks_pk_pgm_bispec_kp0.37_kpgm0.37_kb0.24_p5_n10000_biasnoisenestv2_p9_n320000_noisefly_rp_bx32"
+    "_ntrain10000_sweep-rand16": ("1kh0rd8b",),
+}
+
+
+def _figc_sweep_trials(dir_sweep, ext_sweeps=False):
+    """Trials of one sweep (retired trials left out), sorted by best val NLL: DataFrame run, best_val_loss, done.
+    ext_sweeps: also include the extension sweeps writing into the same dir (train yaml ..._ext{n}); False keeps the
+    16 trials of the sweep itself, with FIGC_REPLACEMENT_TRIALS standing in for retired ones."""
     rows = {}
     for f in sorted(LOG_DIR_V2.glob("sweep_v2_*_[0-9]*_[0-9]*.out"), key=os.path.getmtime):
         t = f.read_text(errors="ignore").replace("\r", "\n")
         cfg = re.findall(r"^config_train_file: \S*/config_muchisimocks_(\S+)\.yaml", t, re.M)
         rid = re.findall(r"run-\d{8}_\d{6}-([a-z0-9]{8})", t)
         best = _RE_BEST.findall(t)
+        if (cfg and rid and not ext_sweeps and re.search(r"_ext\d+$", cfg[-1])
+                and rid[-1] not in FIGC_REPLACEMENT_TRIALS.get(dir_sweep.name, ())):
+            continue
         if cfg and rid and best and "sbi_muchisimocks_" + re.sub(r"_ext\d+$", "", cfg[-1]) == dir_sweep.name:
             rows[rid[-1]] = {"run": rid[-1], "best_val_loss": float(best[-1][1])}
     d = pd.DataFrame(rows.values(), columns=["run", "best_val_loss"])
@@ -3042,24 +3055,33 @@ def _figc_sweep_trials(dir_sweep):
     return d.sort_values("best_val_loss").reset_index(drop=True)
 
 
+# P+P_gm+B setting 3 was replaced 2026-11-24 (bydsd9rq -> zr8o6ys9) under the same _nbest2 names: its values are
+# read only from the new job's logs (code_auxiliary/make_ppb_setting3_ext_rand16.py)
+FIGC_SETTING3_LOGS = "train_ppb_setting3_ext_rand16-*.out"
+
+
 def _figc_train_logs():
-    """{train config name: (best val NLL, done)} over all training logs; the newest log for a config wins."""
+    """{train config name: (best val NLL, done)} over all training logs; the newest log for a config wins.
+    P+P_gm+B _nbest2 configs only from FIGC_SETTING3_LOGS."""
     out = {}
     for f in sorted(LOG_DIR_V2.glob("train_*.out"), key=os.path.getmtime):
         t = f.read_text(errors="ignore").replace("\r", "\n")
         cfg = re.findall(r"^train: \S*config_muchisimocks_(\S+)\.yaml", t, re.M)
         best = _RE_BEST.findall(t)
+        if cfg and cfg[-1].startswith("pk_pgm_bispec_") and "_nbest2" in cfg[-1] and not f.match(FIGC_SETTING3_LOGS):
+            continue
         if cfg and best:
             out[cfg[-1]] = (float(best[-1][1]), "Saved model to" in t)
     return out
 
 
-def plot_figC_sweep_ranking(save_name="figC_sweep_ranking"):
+def plot_figC_sweep_ranking(save_name="figC_sweep_ranking", ext_sweeps=False):
     """Appendix C. Left: the -rand16 sweep at the fiducial cuts, trials sorted by best validation NLL; ranks 1-3 are
     the top-3 settings mixed in the ensemble, and open markers are their retrains with other seeds (seed scatter).
     Right: the sweep at k_max^B = 0.11 (other cuts fiducial), with the fiducial top-3 settings trained at that cut,
     drawn at the rank they would have among its trials (hyperparameter transfer). Full combo P+P_gm+B.
-    Val NLLs compare only within a panel (the data vectors differ)."""
+    Val NLLs compare only within a panel (the data vectors differ). ext_sweeps: include the extension sweeps
+    (extra trials beyond the 16; see _figc_sweep_trials)."""
     statistics, mask_fid = FIDUCIAL_CONFIGS[-1]
     assert statistics == ["pk", "pgm", "bispec"], statistics
     kb_fid = eku.KCUT_FID_OVERALL_CAPS["bispec"]
@@ -3073,14 +3095,18 @@ def plot_figC_sweep_ranking(save_name="figC_sweep_ranking"):
         name_best = model_dir(statistics, mask, 0).name          # sbi_..._best-rand16-topkpgm0.37[_seed1]
         name_best = name_best[: name_best.index(best) + len(best)]
         dir_sweep = dir_sbi / name_best.replace(best, "_sweep" + TAG_SWEEP)
-        d = _figc_sweep_trials(dir_sweep)
+        d = _figc_sweep_trials(dir_sweep, ext_sweeps=ext_sweeps)
         rank = np.arange(1, len(d) + 1)
         vl = d["best_val_loss"].values
         ax.plot(rank, np.minimum(vl, vl.min() + FIGC_NLL_RANGE), "-", color="0.8", lw=1, zorder=1)
         on_fid = mask == mask_fid
         grey = np.ones(len(d), bool)
         if on_fid:
-            grey[:3] = False   # the top-3 settings are drawn in their colors
+            # the settings (best_runs.txt, set by hand 2026-11-24) are drawn in their colors; setting 3 (zr8o6ys9)
+            # is an extension-sweep trial, not one of the 16, so it is placed at the rank it would have among them
+            runs_set = (dir_sweep / "best_runs.txt").read_text().split()[:len(FIGC_SETTINGS)]
+            grey = ~d["run"].isin(runs_set).values
+            d_ext = _figc_sweep_trials(dir_sweep, ext_sweeps=True).set_index("run")["best_val_loss"]
         # zoom on the competitive trials; worse ones are drawn as carets on the top edge
         ytop = vl.min() + FIGC_NLL_RANGE
         off = vl > ytop
@@ -3091,13 +3117,19 @@ def plot_figC_sweep_ranking(save_name="figC_sweep_ranking"):
         cfg_base = name_best[len("sbi_muchisimocks_"):]
         for i, (member, lab) in enumerate(FIGC_SETTINGS.items()):
             c, mk = FIGC_COLORS[lab], FIGC_MARKERS[lab]
-            if on_fid:   # ranks 1-3 are the settings themselves (seed 0); other seeds at the same rank, offset
-                ax.scatter(i + 1, vl[i], marker=mk, color=c, s=60, edgecolor="k", lw=0.5, zorder=4,
-                           label=f"{lab}, seed 0")
+            if on_fid:   # the settings themselves (seed 0) at their rank; other seeds at the same rank, offset
+                rid = runs_set[i]
+                if rid in d["run"].values:
+                    rk, y, ext = int(np.flatnonzero(d["run"].values == rid)[0]) + 1, d_ext[rid], ""
+                else:
+                    y = d_ext[rid]
+                    rk, ext = 1 + (vl < y).sum() - 0.5, " (extension sweep)"
+                ax.scatter(rk, y, marker=mk, color=c, s=60, edgecolor="k", lw=0.5, zorder=4,
+                           label=f"{lab}, seed 0{ext}")
                 for j, seed in enumerate((1, 2)):
                     r = logs.get(cfg_base + member + f"_seed{seed}")
                     if r is not None:
-                        ax.scatter(i + 1 + 0.3 * (j + 1), r[0], marker=mk, facecolor="none", edgecolor=c, lw=1.5,
+                        ax.scatter(rk + 0.3 * (j + 1), r[0], marker=mk, facecolor="none", edgecolor=c, lw=1.5,
                                    s=60, zorder=4, label="other seeds (open)" if (i, j) == (0, 0) else None)
             else:        # fiducial settings trained at this cut: drawn at the rank they would have among the trials
                 r = logs.get(cfg_base + member)
@@ -3107,7 +3139,8 @@ def plot_figC_sweep_ranking(save_name="figC_sweep_ranking"):
                 rk = 1 + (vl < r[0]).sum()
                 ax.scatter(rk - 0.5, r[0], marker=mk, color=c, s=60, edgecolor="k", lw=0.5, zorder=4,
                            label=f"fiducial {lab}")
-        ax.axvline(3.5, color="0.5", ls=":", lw=1, zorder=0)
+        if not on_fid:   # top-3 region of the transfer sweep (on the fiducial panel the settings mark it)
+            ax.axvline(3.5, color="0.5", ls=":", lw=1, zorder=0)
         ax.set_ylim(vl.min() - 0.08 * FIGC_NLL_RANGE, ytop)
         ax.set_title(title + f", {len(d)} trials", fontsize=12)
         ax.set_xlabel("rank in sweep", fontsize=12)
