@@ -95,6 +95,10 @@ MEMBER_REPLACEMENTS = {
     ("pk_pgm_bispec", "_kp0.37_kpgm0.27_kb0.24", 1): "_seed1",
     ("pk_pgm_bispec", "_kp0.37_kpgm0.37_kb0.37", 2): "_seed1",   # seed 0 +0.71; seed 1 -3.410 (+0.15), 11-28
     ("pk_pgm_bispec", "_kp0.37_kpgm0.37_kb0.11", 0): "_seed1",   # seed 0 +0.42; seed 1 -1.606 (+0.06), 11-29
+    # Figs 8-9 K=3 networks (make_figs89_retrain_rand16.py), 12-03
+    ("pk_pgm", "_kp0.34_kpgm0.34", 2): "_seed1",   # seed 0 +0.61; seed 1 -0.198 (+0.03)
+    ("pk_pgm", "_kp0.37_kpgm0.31", 2): "_seed1",   # seed 0 +0.52; seed 1 -0.112 (new best)
+    ("pk_bispec", "_kp0.21_kb0.21", 1): "_seed2",   # seed 0 +0.46, seed 1 +0.42; seed 2 3.097 (+0.05), 12-04
 }
 
 

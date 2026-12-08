@@ -61,6 +61,8 @@ from generate_config_inference import (  # noqa: E402
     tags_mask_for_sweep,
     TAG_PARAMS_COVERAGE,
     TAG_SWEEP,
+    BX_SWEEP,
+    N_TRAIN_SWEEP,
 )
 
 _RUN_DIR_RE = re.compile(r"^[a-z0-9]{8,}$")
@@ -110,10 +112,12 @@ def build_sweep_tag_inf(
     tag_noise: str | None,
     reparameterize: bool,
     tag_sweep: str,
+    bx: int = BX_SWEEP,
+    n_train: int = N_TRAIN_SWEEP,
 ) -> str:
     """Keyword wrapper around ``generate_config_inference.build_sweep_name``."""
     return build_sweep_name(data_mode, statistics, tag_params, tag_biasparams, tag_noise,
-                            reparameterize, tag_sweep, tags_mask=tags_mask)
+                            reparameterize, tag_sweep, tags_mask=tags_mask, bx=bx, n_train=n_train)
 
 
 def sweep_root_for_tag_inf(tag_inf: str) -> Path:
@@ -556,6 +560,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--tag-params-train", default="_p5_n10000")
     p.add_argument("--tag-params-cov", default=TAG_PARAMS_COVERAGE)
     p.add_argument("--tag-sweep", default=TAG_SWEEP)
+    p.add_argument("--bx", type=int, default=BX_SWEEP, help="sweep training-set bx (anchor sweeps; default fiducial)")
+    p.add_argument("--n-train", type=int, default=N_TRAIN_SWEEP, help="sweep n_cosmo (anchor sweeps; default fiducial)")
     p.add_argument(
         "--reparameterize",
         action=argparse.BooleanOptionalAction,
@@ -646,6 +652,8 @@ def process_one_combo(
         tag_noise=train_kw["tag_noise"],
         reparameterize=args.reparameterize,
         tag_sweep=args.tag_sweep,
+        bx=args.bx,
+        n_train=args.n_train,
     )
     if args.n_passing < 1:
         raise ValueError("--n-passing must be >= 1, got %r" % (args.n_passing,))

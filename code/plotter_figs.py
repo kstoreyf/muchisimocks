@@ -100,6 +100,8 @@ TAG_MOCK_SHAME = "_nbar0.00022"
 
 param_names_key, param_names_key_rp = utils_plot.get_param_names_key()
 PARAM_NAMES_ZOOM = list(param_names_key)
+# fiducial contour figures (Figs 3, 6, A): the key parameters plus the quadratic biases (user, 2026-12-07)
+PARAM_NAMES_CONTOURS = PARAM_NAMES_ZOOM + ["b2", "bs2"]
 idx_obs = 0
 
 extents = {**genp.get_bounds("cosmo"), **genp.get_bounds("bias")}
@@ -111,6 +113,17 @@ extents_contours = extents.copy()
 extents_contours["b1"] = [0.0, 1.0]
 
 FIGSIZE_CORNER = (5, 5)
+
+
+def _corner_figsize(param_names):
+    """FIGSIZE_CORNER for the 3 key parameters; 1.5 in per parameter for more (as Fig 7 with b2, bs2)."""
+    n = len(param_names)
+    return FIGSIZE_CORNER if n <= len(PARAM_NAMES_ZOOM) else (1.5 * n, 1.5 * n)
+
+
+def _contour_extents(param_names, base):
+    """Axis ranges for the key parameters from base; other parameters use the samples' range."""
+    return {pn: base[pn] for pn in param_names if pn in PARAM_NAMES_ZOOM and pn in base}
 FIGSIZE_ALL_PARAMS = (9, 9)
 FONTSIZE_LEGEND = 12
 # Contour legend (passed through plot_fiducial_contours / plot_contours_inf):
@@ -530,7 +543,7 @@ def plot_fiducial_contours(
             labels=labels,
             title=title,
             extents=extents or extents_mid,
-            figsize=FIGSIZE_CORNER,
+            figsize=_corner_figsize(param_names or PARAM_NAMES_ZOOM),
             fontsize_legend=fontsize_legend,
             legend_location=legend_location,
             legend_loc=legend_loc,
@@ -559,7 +572,7 @@ def plot_fiducial_contours(
             labels=[labels[i] for i in idxs],
             title=title,
             extents=extents or extents_mid,
-            figsize=FIGSIZE_CORNER,
+            figsize=_corner_figsize(param_names or PARAM_NAMES_ZOOM),
             fontsize_legend=fontsize_legend,
             legend_location=legend_location,
             legend_loc=legend_loc,
@@ -1840,21 +1853,30 @@ def plot_fig2_statistics_ranges(save_name="fig2_statistics_ranges"):
 # Fig 3 — Cosmic variance contours
 # =============================================================================
 
-def plot_fig3_cosmic_variance_contours(save_name="fig3_cosmic_variance_contours"):
-    tags_inf, labels, colors, tags_test, keep, _, theta_show, _ = setup_fixed_mean_test()
+def plot_fig3_cosmic_variance_contours(save_name="fig3_cosmic_variance_contours", *, param_names=None):
+    """CV-mean posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS."""
+    param_names = list(param_names or PARAM_NAMES_CONTOURS)
+    tags_inf, labels, colors, tags_test, keep, theta_full, _, param_vary = setup_fixed_mean_test()
     print("keep (top-model samples on disk):", keep)
     print("ensemble keep (cvmean):", ensemble_samples_exist(test_mode="cvmean"))
-    # Slightly above default LOC_LEGEND y so the legend sits a touch higher.
-    loc_legend_fig3 = (LOC_LEGEND[0], LOC_LEGEND[1] + 0.08)
     plot_fiducial_ensemble_contours(
         test_mode="cvmean",
-        theta_show=theta_show,
-        extents=extents_contours,
+        theta_show=np.array([theta_full[param_vary.index(pn)] for pn in param_names]),
+        extents=_contour_extents(param_names, extents_contours),
+        param_names=param_names,
         unreparameterize=True,
         save_name=save_name,
         title=None,
-        loc_legend=loc_legend_fig3,
+        **_contour_legend_kw(param_names),
     )
+
+
+def _contour_legend_kw(param_names):
+    """Legend placement for the fiducial contour figures: the 3-parameter layout (slightly above LOC_LEGEND), or
+    the top-right empty panel for more parameters (as Fig 7 with b2, bs2)."""
+    if len(param_names) <= len(PARAM_NAMES_ZOOM):
+        return dict(loc_legend=(LOC_LEGEND[0], LOC_LEGEND[1] + 0.08))
+    return dict(legend_location=(0, 2), legend_loc="upper left", loc_legend=(0.0, 1.0))
 
 
 # =============================================================================
@@ -2064,19 +2086,22 @@ def plot_fig5_coverage_pp_center(save_name=None, n_center_pts=None):
 # Fig 6 — SHAMe OOD contours
 # =============================================================================
 
-def plot_fig6_shame_contours(save_name="fig6_shame_contours"):
-    tags_inf, labels, colors, tags_test, keep, param_vary, theta_show = setup_shame_test()
+def plot_fig6_shame_contours(save_name="fig6_shame_contours", *, param_names=None):
+    """SHAMe posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS."""
+    param_names = list(param_names or PARAM_NAMES_CONTOURS)
+    tags_inf, labels, colors, tags_test, keep, param_vary, _ = setup_shame_test()
     print("keep (top-model samples on disk):", keep)
     print("ensemble keep (shame):", ensemble_samples_exist(test_mode="shame", tag_mock=TAG_MOCK_SHAME))
-    loc_legend_fig6 = (LOC_LEGEND[0], LOC_LEGEND[1] + 0.08)
+    theta_dict = data_loader.load_params_ood(DATA_MODE_TEST_SHAME, TAG_MOCK_SHAME)
     plot_fiducial_ensemble_contours(
         test_mode="shame",
         tag_mock=TAG_MOCK_SHAME,
-        theta_show=theta_show,
-        extents=extents_contours,
+        theta_show=np.array([theta_dict.get(pn, np.nan) for pn in param_names]),
+        extents=_contour_extents(param_names, extents_contours),
+        param_names=param_names,
         save_name=save_name,
         title=None,
-        loc_legend=loc_legend_fig6,
+        **_contour_legend_kw(param_names),
     )
 
 
@@ -2084,9 +2109,19 @@ def plot_fig6_shame_contours(save_name="fig6_shame_contours"):
 # Fig 7 — Training noise and number density
 # =============================================================================
 
+def _kmax_label_overall(tag_mask):
+    """'_kp0.15_kpgm0.15_kb0.15' -> 'k_max = 0.15'; mixed cuts listed per statistic."""
+    ks = re.findall(r"_k(p|pgm|b)(\d\.\d\d)", tag_mask)
+    vals = sorted({v for _, v in ks})
+    if len(vals) == 1:
+        return rf"$k_\mathrm{{max}}={vals[0]}$"
+    names = {"p": "P", "pgm": "P_{gm}", "b": "B"}
+    return ", ".join(rf"$k_{{{names[s]}}}={v}$" for s, v in ks)
+
+
 def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_nbars", *, k_members=None,
                                           all_params=False, param_names=None, statistics=None,
-                                          extents=None):
+                                          extents=None, masks_by_nbar=None):
     """SHAMe × 3 n̄ (filled) + phase-matched mock (mean of 10 noise realizations) × 3 n̄ (unfilled, orange
     shades matched by n̄); K-member ensemble mixtures (default N_ENSEMBLE_K; k_members=1 = top model only).
     Matched and SHAMe share ICs and the bias/noise truth.
@@ -2095,7 +2130,9 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
     param_names: explicit list of parameters to plot (overrides all_params), e.g. adding b2 / bs2.
     statistics: statistic combo at its fiducial cuts (default P + P_gm + B, the paper figure); titled when given,
     SHAMe contours in that combo's paper color.
-    extents: {param: [lo, hi]} overriding the default axis ranges (full prior for Ω_c / σ8, b1 zoomed to [0.3, 0.6])."""
+    extents: {param: [lo, hi]} overriding the default axis ranges (full prior for Ω_c / σ8, b1 zoomed to [0.3, 0.6]).
+    masks_by_nbar: {tag_mock: tag_mask} to use a different scale cut per density (same cut for SHAMe and matched);
+    densities not listed use the fiducial cut. Labels then carry the cut."""
     if k_members is None:
         k_members = N_ENSEMBLE_K
     statistics_full = list(statistics or STATISTICS_FULL_ROW)
@@ -2118,9 +2155,12 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
         ("matchedmean", shades_matched, False, "phase-matched"),
     ):
         for i, tag_mock in enumerate(nbar_tags):
+            tag_mask_nbar = (masks_by_nbar or {}).get(tag_mock, tag_mask_full)
             label = f"{lab_mock}, {NBAR_LABELS[tag_mock]}"
+            if masks_by_nbar:
+                label += " (fiducial cut)" if tag_mask_nbar == tag_mask_full else f" ({_kmax_label_overall(tag_mask_nbar)})"
             samples, missing = load_ensemble_member_samples(
-                statistics_full, tag_mask_full,
+                statistics_full, tag_mask_nbar,
                 test_mode=test_mode, tag_mock=tag_mock, k_members=k_members,
                 n_total=N_ENSEMBLE_DRAWS,
             )
@@ -2135,7 +2175,7 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
             shades_b.append(filled)
             linestyles_b.append("-")
             linewidths_b.append(1.0 if filled else 1.5)
-            tags_inf_b.append(eku.ensemble_cache_tag(k_members) + f"_{test_mode}_{tag_mock}")
+            tags_inf_b.append(eku.ensemble_cache_tag(k_members) + f"_{test_mode}_{tag_mock}{tag_mask_nbar}")
             tags_test_b.append("")
 
     if missing_b:
@@ -2593,9 +2633,10 @@ def _set_figA_legend(fig, *, color_mean, bbox_to_anchor, fontsize=10):
 
 
 def plot_figA_mean_vs_indiv_means_contours(
-    save_name="figA_mean_vs_indiv_means_contours",
+    save_name="figA_mean_vs_indiv_means_contours", *, param_names=None,
 ):
     """A1 style with K=3 ensemble: CV-mean mix + grey rand + brown recentered + θ̄."""
+    param_names = list(param_names or PARAM_NAMES_CONTOURS)
     statistics_row = list(STATISTICS_FULL_ROW)
     tag_masks_row = TAG_MASK_FULL
     color_mean = COLORS_FID[3]
@@ -2614,7 +2655,7 @@ def plot_figA_mean_vs_indiv_means_contours(
     names_rp = list(np.loadtxt(fn_pn, dtype=str))
     mix_u, names_u = utils_inference.unreparameterize_theta(mix_rp, names_rp, strict=False)
     names_u = list(names_u)
-    i_zoom = [names_u.index(pn) for pn in PARAM_NAMES_ZOOM]
+    i_zoom = [names_u.index(pn) for pn in param_names]
     mean_samples = mix_u[:, i_zoom] if mix_u.ndim == 2 else mix_u[:, 0, i_zoom]
     theta_mean_inf = np.nanmean(mean_samples, axis=0)
 
@@ -2632,7 +2673,7 @@ def plot_figA_mean_vs_indiv_means_contours(
             samples_3d, names_rp, strict=False,
         )
         names_su = list(names_su)
-        i_z = [names_su.index(pn) for pn in PARAM_NAMES_ZOOM]
+        i_z = [names_su.index(pn) for pn in param_names]
         samples_zoom = samples_u[:, :, i_z]
         theta_hat = np.nanmean(samples_zoom, axis=0)
         finite_obs = np.all(np.isfinite(theta_hat), axis=1)
@@ -2648,7 +2689,7 @@ def plot_figA_mean_vs_indiv_means_contours(
             - theta_hat[None, :, :]
             + theta_bar[None, None, :]
         )
-        pooled_recentered = s_tilde.reshape(k * n_obs_ok, len(PARAM_NAMES_ZOOM))
+        pooled_recentered = s_tilde.reshape(k * n_obs_ok, len(param_names))
         return dict(
             samples_zoom=samples_zoom_ok,
             theta_hat=theta_hat,
@@ -2658,7 +2699,7 @@ def plot_figA_mean_vs_indiv_means_contours(
         )
 
     _a1 = load_or_build(
-        "figA1" + eku.ensemble_cache_tag() + f"_recentered_pk_pgm_bispec_k{K_PER_OBS}",
+        "figA1" + eku.ensemble_cache_tag() + f"_recentered_pk_pgm_bispec_k{K_PER_OBS}_" + "-".join(param_names),
         _build_a1_ensemble_recentered,
     )
     samples_zoom = _a1["samples_zoom"]
@@ -2680,7 +2721,8 @@ def plot_figA_mean_vs_indiv_means_contours(
     n_extra = len(rand_samples)
     print(f"overlaying {n_extra} random indiv. posteriors, obs_idx={obs_idx}")
 
-    _, _, _, _, _, _, theta_show, _ = setup_fixed_mean_test()
+    _, _, _, _, _, theta_full, _, param_vary = setup_fixed_mean_test()
+    theta_show = np.array([theta_full[param_vary.index(pn)] for pn in param_names])
 
     colors = [color_mean] + [COLOR_RAND] * n_extra + [COLOR_RECENTERED]
     labels = (
@@ -2698,15 +2740,15 @@ def plot_figA_mean_vs_indiv_means_contours(
     # Suppress ChainConsumer legend; we build it explicitly (rand first).
     show_label_in_legend = [False] * (n_extra + 2)
     samples_list = (
-        [(mean_samples, list(PARAM_NAMES_ZOOM))]
-        + [(s, list(PARAM_NAMES_ZOOM)) for s in rand_samples]
-        + [(pooled_recentered, list(PARAM_NAMES_ZOOM))]
+        [(mean_samples, list(param_names))]
+        + [(s, list(param_names)) for s in rand_samples]
+        + [(pooled_recentered, list(param_names))]
     )
     n_contours = len(colors)
     tags_dummy = [f"_ensA{i}" for i in range(n_contours)]
 
     fig = plotter.plot_contours_inf(
-        param_names=PARAM_NAMES_ZOOM, idx_obs=idx_obs, theta_obs_true=theta_show,
+        param_names=param_names, idx_obs=idx_obs, theta_obs_true=theta_show,
         inf_methods=["sbi"] * n_contours,
         tags_inf=tags_dummy,
         tags_test=[None] * n_contours,
@@ -2724,8 +2766,8 @@ def plot_figA_mean_vs_indiv_means_contours(
         legend_loc=None,
         loc_legend=loc_leg,
         title=None,
-        extents=EXTENTS_A,
-        figsize=FIGSIZE_CORNER,
+        extents=_contour_extents(param_names, EXTENTS_A),
+        figsize=_corner_figsize(param_names),
         unreparameterize=False,  # already physical
         samples_list=samples_list,
         show=False,

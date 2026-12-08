@@ -20,18 +20,20 @@ sys.path.insert(0, str(HERE))
 import make_fresh_fid_rand16 as mff  # noqa: E402  (sets sys.path / cwd for code/)
 import generate_config_inference as gci  # noqa: E402
 
-# (stats, tags_mask, nth); keep the order fixed: running tasks re-read their line on requeue
+# (stats, tags_mask, nth, seed); keep the order fixed: running tasks re-read their line on requeue
+# 2026-12-03: seed 1 passed for both P+P_gm lines; P+B seed 1 still +0.42 (3.472 vs 3.050) -> seed 2 (line 3).
 RETRAIN = [
-    (mff.PB, ["_kp0.21", "_kb0.21"], 1),
-    (["pk", "pgm"], ["_kp0.34", "_kpgm0.34"], 2),
-    (["pk", "pgm"], ["_kp0.37", "_kpgm0.31"], 2),
+    (mff.PB, ["_kp0.21", "_kb0.21"], 1, 1),
+    (["pk", "pgm"], ["_kp0.34", "_kpgm0.34"], 2, 1),
+    (["pk", "pgm"], ["_kp0.37", "_kpgm0.31"], 2, 1),
+    (mff.PB, ["_kp0.21", "_kb0.21"], 1, 2),
 ]
 
 
 def main():
     assert os.environ.get("MUCHISIMOCKS_DATA", "").endswith("data_v2"), "source code_auxiliary/env_v2.sh first"
     kw = gci.resolve_train_tag_bundle("_p5_n10000", "noisy")
-    lines = [mff.line(stats, masks, nth, 1, kw) for stats, masks, nth in RETRAIN]
+    lines = [mff.line(stats, masks, nth, seed, kw) for stats, masks, nth, seed in RETRAIN]
     fn = mff.DIR_LISTS / "figs89_retrain_rand16.txt"
     fn.write_text("\n".join(lines) + "\n")
     print(f"wrote {fn} ({len(lines)} lines)")

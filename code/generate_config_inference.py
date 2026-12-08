@@ -89,17 +89,18 @@ def build_tag_data(
 
 
 def build_sweep_name(data_mode, statistics, tag_params, tag_biasparams, tag_noise,
-                     reparameterize, tag_sweep, tags_mask=None) -> str:
+                     reparameterize, tag_sweep, tags_mask=None, bx=BX_SWEEP, n_train=N_TRAIN_SWEEP) -> str:
     """Sweep directory tag (``results_sbi/sbi<name>``) for a training bundle.
 
     The one place sweep names are built; ``tags_mask`` defaults to the fiducial
-    ``tags_mask_for_sweep(statistics)``, bx/n_train are always BX_SWEEP/N_TRAIN_SWEEP.
+    ``tags_mask_for_sweep(statistics)``; bx/n_train default to BX_SWEEP/N_TRAIN_SWEEP (the fiducial sweeps).
+    Other values name the anchor-point sweeps of the convergence grid (code_auxiliary/make_anchor_sweeps_rand16.py).
     """
     if tags_mask is None:
         tags_mask = tags_mask_for_sweep(statistics)
     tag_data = build_tag_data(data_mode, statistics, tags_mask, tag_params, tag_biasparams, tag_noise)
     return (tag_data + ("_rp" if reparameterize else "")
-            + f"_bx{BX_SWEEP}_ntrain{N_TRAIN_SWEEP}_sweep{tag_sweep}")
+            + f"_bx{bx}_ntrain{n_train}_sweep{tag_sweep}")
 
 
 def nth_passing_run_id(sweep_dir: Path, nth: int = 0) -> str:
@@ -303,11 +304,9 @@ def generate_train_config(dir_config=str(DEFAULT_CONFIGS_TRAIN_DIR),
     base_inf = tag_data_train + ('_rp' if reparameterize else '') + tag_inf_num
 
     if run_mode == 'sweep':
-        # Named after the data actually trained on (normally the fiducial mask).
-        assert (bx, n_train) == (BX_SWEEP, N_TRAIN_SWEEP), (
-            f"sweeps are named with bx{BX_SWEEP}/ntrain{N_TRAIN_SWEEP}; got bx{bx}/ntrain{n_train}")
+        # Named after the data actually trained on (normally the fiducial mask and bx/n_train).
         sweep_name = build_sweep_name(data_mode, statistics, tag_params, tag_biasparams, tag_noise,
-                                      reparameterize, tag_sweep, tags_mask=tags_mask)
+                                      reparameterize, tag_sweep, tags_mask=tags_mask, bx=bx, n_train=n_train)
         tag_inf = sweep_name
     elif run_mode == 'best':
         # Output dir tag includes this bx/n_train; sweep_name is the completed fiducial sweep.
