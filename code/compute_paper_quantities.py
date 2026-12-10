@@ -38,10 +38,12 @@ Macros:
   * ``RelErr*`` — relative error as a percent, ``100 * err / theta_true``
   * ``MeanErr*`` — mean posterior err over a mock set (MeanOfCVs / coverage)
   * ``FoBSigma*`` — marginal FoB on SHAMe OOD: ``|mean-truth|/sigma`` using the
-    posterior covariance (same as paper-figures ``compute_fob``); ``Bo``/``Bt``/``Bs`` =
-    :math:`b_o` (:math:`b_1`), :math:`b_t` (:math:`b_2`), :math:`b_s` (:math:`b_{s2}`).
+    posterior covariance (same as paper-figures ``compute_fob``); ``OmegaC``/``SigmaEight``/``Bo``/``Bt``/``Bs``/``BL`` =
+    :math:`\\Omega_\\mathrm{c}`, :math:`\\sigma_8`, :math:`b_1`, :math:`b_2`, :math:`b_{s2}`, :math:`b_\\ell`.
+  * ``FoBSigmaMeanOfCVs*`` — pipeline shift at the SHAMe fid point, every combo: ``|<mean>-truth|/<std>``
+    averaged over the 1000 individual CV mocks (our forward model at the SHAMe truth).
   * ``ShiftSigmaMatched*`` — SHAMe vs phase-matched mock (Fig. 7), full stats combo:
-    signed shift of the posterior mean of :math:`\\Omega_\\mathrm{c}`, :math:`\\sigma_8`, :math:`b_1`,
+    signed shift of the posterior mean of :math:`\\Omega_\\mathrm{c}`, :math:`\\sigma_8` and all bias params,
     ``(mean_shame - mean_matched)/sigma_shame`` (posterior std of the SHAMe chain), at each n̄.
   * ``FoMIncrPct*`` — percent FoM increase on SHAMe OOD fid n̄ for
     :math:`\\sigma_8` pushing overall :math:`k_\\mathrm{max}` from EFT to max
@@ -125,9 +127,8 @@ PLACEHOLDER = "XX"  # value written for macros whose inputs are not finished
 # Ensemble schemes (11-22 notebook): top-3 settings for posteriors / coverage; fresh networks for FoM vs k_max.
 ENSEMBLE_SCHEME_POSTERIORS = "top3_settings"
 ENSEMBLE_SCHEME_KMAX = "top3_fresh"
-# Fig. 9 first version uses the top network only (K=1) at every k_max point, for a consistent curve; the FoM
-# increase uses the same. Set to N_ENSEMBLE_K once settings 2-3 exist at every point.
-FOM_KMAX_K_MEMBERS = 1
+# Fig. 9 / FoM increase: K=3 fresh ensemble at every k_max point (complete since 2026-12-04, as in the 11-22 notebook).
+FOM_KMAX_K_MEMBERS = N_ENSEMBLE_K
 
 # K members actually used per (test_mode, tag_mock, combo); filled by _load_ensemble_samples.
 K_USED: Dict[Tuple[str, str, str], int] = {}
@@ -182,12 +183,15 @@ SHAME_NBAR_PLAIN = {
     "_nbar0.00054": "SHAMe OOD mock, hi n̄ (5.4×10⁻⁴)",
 }
 
-# Marginal FoB on SHAMe for the full stats combo (Pgg+Pgm+Bggg): b_o=b1, b_t=bs2.
+# Marginal FoB on SHAMe for the full stats combo (Pgg+Pgm+Bggg): key cosmology + all bias params.
 SHAME_FOB_COMBO = "pk_pgm_b"
 SHAME_FOB_PARAMS: Tuple[Tuple[str, str, str], ...] = (
+    ("omega_cold", "OmegaC", "Omega_c"),
+    ("sigma8_cold", "SigmaEight", "sigma_8"),
     ("b1", "Bo", "b_o (linear bias b1)"),
     ("b2", "Bt", "b_t (quadratic bias b2)"),
     ("bs2", "Bs", "b_s (tidal shear bias bs2)"),
+    ("bl", "BL", "b_l (Laplacian bias bl)"),
 )
 FOB_RIDGE = 1e-8
 
@@ -217,7 +221,7 @@ PARAM_LATEX = {
     "sigma8_cold": "SigmaEight",
     "b1": "Bo",
     "b2": "Bt",
-    "bs2": "BsTwo",
+    "bs2": "Bs",
     "bl": "BL",
 }
 PARAM_PLAIN = {
@@ -252,6 +256,8 @@ DATASET_PLAIN = {
 
 # Per-mock CV mean: only this comparison for now.
 MEAN_OF_CVS_COMPARISONS = (("pk_pgm_b", "pk_pgm"),)
+# FoBSigmaMeanOfCVs*: pipeline shift at the SHAMe point (CV set = our model at SHAMe fid truth), every combo.
+MEAN_OF_CVS_FOB_COMBOS = ("pk", "pk_b", "pk_pgm", "pk_pgm_b")
 
 COMPARISONS = (
     ("pk_pgm", "pk"),
@@ -319,10 +325,11 @@ def _true_values_shame_ood(tag_mock: str) -> Dict[str, float]:
     return {pn: float(theta_dict[pn]) for pn in PARAM_NAMES_KEY}
 
 
-def _true_values_shame_bias(tag_mock: str, param_names: Sequence[str]) -> Dict[str, float]:
+def _true_values_shame(tag_mock: str, param_names: Sequence[str]) -> Dict[str, float]:
     tag_bias = data_loader._tag_mock_shame_for_bias(tag_mock)
-    bias_dict = utils_model.bias_dict_shame[tag_bias]
-    return {pn: float(bias_dict[pn]) for pn in param_names}
+    theta_dict = dict(utils_model.cosmo_dict_shame)
+    theta_dict.update(utils_model.bias_dict_shame[tag_bias])
+    return {pn: float(theta_dict[pn]) for pn in param_names}
 
 
 def _mock_key(test_mode: str, tag_mock: str) -> str:
@@ -936,7 +943,8 @@ def _cv_width_comparison_macros(
 def _format_sigma_level(x: float) -> str:
     """One decimal FoB level (e.g. 0.6 or 1.6)."""
     s = f"{x:.1f}"
-    return s.rstrip("0").rstrip(".") if "." in s else s
+    s = s.rstrip("0").rstrip(".") if "." in s else s
+    return "0" if s == "-0" else s
 
 
 def _shame_vs_matched_shift_macros(
@@ -944,32 +952,32 @@ def _shame_vs_matched_shift_macros(
     tag_mock: str,
     combo: str = SHAME_MATCHED_COMBO,
 ) -> List[LatexQuantity]:
-    """Signed shift of the posterior mean, SHAMe minus phase-matched, in units of sigma_SHAMe (key params)."""
+    """Signed shift of the posterior mean, SHAMe minus phase-matched, in units of sigma_SHAMe (key + bias params)."""
     ds_tex = DATASET_LATEX[dataset]
     ds_plain = DATASET_PLAIN[dataset]
     combo_tex = COMBO_LATEX[combo]
     combo_plain = COMBO_PLAIN[combo]
-    names_q = {pn: f"ShiftSigmaMatched{ds_tex}{combo_tex}{PARAM_LATEX[pn]}" for pn in PARAM_NAMES_KEY}
+    names_q = {pn: f"ShiftSigmaMatched{ds_tex}{combo_tex}{PARAM_LATEX[pn]}" for pn in PARAM_NAMES_SINGLE_OBS}
     desc = {pn: (f"{ds_plain}: shift in posterior mean of {PARAM_PLAIN[pn]}, SHAMe minus phase-matched mock "
                  f"(mean of 10 noise realizations), in units of the SHAMe posterior sigma, {combo_plain}")
-            for pn in PARAM_NAMES_KEY}
+            for pn in PARAM_NAMES_SINGLE_OBS}
     moments = {}
     for test_mode in ("shame", "matchedmean"):
         loaded = _try_load(f"{dataset} {test_mode} shift", _load_ensemble_samples,
                            combo, test_mode=test_mode, tag_mock=tag_mock, n_total=N_ENSEMBLE_DRAWS)
         if loaded is None:
-            return [_placeholder(names_q[pn], desc[pn]) for pn in PARAM_NAMES_KEY]
+            return [_placeholder(names_q[pn], desc[pn]) for pn in PARAM_NAMES_SINGLE_OBS]
         samples, names = loaded
         if samples.ndim == 3:
             samples = samples[:, 0, :]
         samples_u, names_u = utils_inference.unreparameterize_theta(samples, list(names))
         names_u = [str(n) for n in names_u]
-        idx = [names_u.index(pn) for pn in PARAM_NAMES_KEY]
+        idx = [names_u.index(pn) for pn in PARAM_NAMES_SINGLE_OBS]
         moments[test_mode] = (np.mean(samples_u[:, idx], axis=0), np.std(samples_u[:, idx], axis=0, ddof=1))
     note = _k_note("shame", tag_mock, (combo,)) + _k_note("matchedmean", tag_mock, (combo,)).replace(
         "PARTIAL", "PARTIAL matched")
     out: List[LatexQuantity] = []
-    for i, pn in enumerate(PARAM_NAMES_KEY):
+    for i, pn in enumerate(PARAM_NAMES_SINGLE_OBS):
         mu_s, sig_s = moments["shame"][0][i], moments["shame"][1][i]
         mu_m, sig_m = moments["matchedmean"][0][i], moments["matchedmean"][1][i]
         shift = float((mu_s - mu_m) / sig_s)
@@ -980,6 +988,22 @@ def _shame_vs_matched_shift_macros(
             desc[pn] + f" (mean {mu_s:.4g} vs {mu_m:.4g}; sigma_shame {sig_s:.3g}, sigma_matched {sig_m:.3g})"
             + note,
         ))
+    return out
+
+
+def _mean_of_cvs_fob(
+    samples_3d: np.ndarray,
+    names: Sequence[str],
+    theta_true: Mapping[str, float],
+) -> Dict[str, float]:
+    """Pipeline shift over the CV set: ``|<mean_i> - truth| / <std_i>`` (averages over the mocks i)."""
+    samples_u, names_u = utils_inference.unreparameterize_theta(samples_3d, list(names))
+    names_list = [str(n) for n in names_u]
+    out: Dict[str, float] = {}
+    for pn, _tex, _plain in SHAME_FOB_PARAMS:
+        x = samples_u[:, :, names_list.index(pn)]           # (n_draw, n_obs)
+        mu, sd = x.mean(axis=0), x.std(axis=0, ddof=1)
+        out[pn] = abs(float(mu.mean()) - float(theta_true[pn])) / float(sd.mean())
     return out
 
 
@@ -1248,8 +1272,10 @@ def _write_dat(path: Path, quantities: Sequence[LatexQuantity]) -> None:
         "% ErrCVMean* / ErrCVRecentered* = full-combo CV widths (inf-on-mean /",
         "%   recentered pooled indiv.); FracDiffPctErr* = 100*(err_a/err_b - 1).",
         "% FoBSigma* = marginal FoB |mean-truth|/sigma (posterior cov. diagonal);",
-        "%   Bo/Bt/Bs = b_o (b1), b_t (b2), b_s (bs2) on SHAMe OOD, full stats combo only.",
-        "% ShiftSigmaMatched* = (mean_SHAMe - mean_matched)/sigma_SHAMe of the posterior, key params,",
+        "%   OmegaC/SigmaEight/Bo/Bt/Bs/BL = Omega_c, sigma_8, b1, b2, bs2, bl on SHAMe OOD, full stats combo only.",
+        "%   FoBSigmaMeanOfCVs<combo><param> = |<mean>-truth|/<std> over the 1000 CV mocks (pipeline shift at",
+        "%   the SHAMe fid point), every stats combo.",
+        "% ShiftSigmaMatched* = (mean_SHAMe - mean_matched)/sigma_SHAMe of the posterior, key + bias params,",
         "%   SHAMe vs phase-matched mock at each n-bar (Fig. 7), full stats combo.",
         "% FoMIncrPct* = 100*(FoM_hi/FoM_ref-1) for FoM(sigma_8) on SHAMe OOD fid,",
         "%   overall k_max max vs EFT (Fig. 9; Pgg+Pgm and full stats).",
@@ -1361,17 +1387,17 @@ def compute_all(idx_obs: int = IDX_OBS) -> List[LatexQuantity]:
             f"{dataset_key} FoB", _load_ensemble_samples,
             SHAME_FOB_COMBO, test_mode="shame", tag_mock=tag_mock, n_total=N_ENSEMBLE_DRAWS,
         )
-        fob_bias = None
+        fob = None
         if loaded is not None:
             samples, names = loaded
             if samples.ndim == 3:
                 samples = samples[:, 0, :]
-            truth_bias = _true_values_shame_bias(tag_mock, shame_fob_params)
-            fob_bias = _posterior_marginal_fob_from_samples(samples, names, shame_fob_params, truth_bias)
+            truth = _true_values_shame(tag_mock, shame_fob_params)
+            fob = _posterior_marginal_fob_from_samples(samples, names, shame_fob_params, truth)
             for pn, _tex, plain in SHAME_FOB_PARAMS:
-                print(f"  FoB {plain}: {fob_bias[pn]:.3g} sigma")
+                print(f"  FoB {plain}: {fob[pn]:.3g} sigma")
         quantities.extend(
-            _fob_sigma_macros(dataset_key, SHAME_FOB_COMBO, fob_bias,
+            _fob_sigma_macros(dataset_key, SHAME_FOB_COMBO, fob,
                               note=_k_note("shame", tag_mock, (SHAME_FOB_COMBO,)))
         )
 
@@ -1388,7 +1414,12 @@ def compute_all(idx_obs: int = IDX_OBS) -> List[LatexQuantity]:
         print(f"  \\{q.name}{{{q.formatted}}}")
     quantities.extend(fom_incr)
 
-    combos_needed = sorted({c for pair in MEAN_OF_CVS_COMPARISONS for c in pair} | {CV_WIDTH_COMBO})
+    combos_err = {c for pair in MEAN_OF_CVS_COMPARISONS for c in pair} | {CV_WIDTH_COMBO}
+    combos_needed = sorted(combos_err | set(MEAN_OF_CVS_FOB_COMBOS))
+    # The CV set sits at the SHAMe fid truth (cosmology + _biasshame0.00022 bias).
+    truth_cvs = _true_values_shame("_nbar0.00022", [pn for pn, _t, _p in SHAME_FOB_PARAMS])
+    for pn in PARAM_NAMES_KEY:
+        assert np.isclose(truth_cvs[pn], truths["cv_mean"][pn]), (pn, truth_cvs[pn], truths["cv_mean"][pn])
 
     print(f"\n=== mean over 1000 individual CV mocks (K={N_ENSEMBLE_K}) ===")
     errs_cv: Dict[str, Dict[str, np.ndarray] | None] = {}
@@ -1398,11 +1429,25 @@ def compute_all(idx_obs: int = IDX_OBS) -> List[LatexQuantity]:
         print(f"[mean_of_cvs | {combo}]")
         loaded = _try_load(f"mean_of_cvs {combo}", _load_ensemble_samples, combo, test_mode="cvindiv")
         if loaded is None:
-            errs_cv[combo] = None
+            if combo in combos_err:
+                errs_cv[combo] = None
+            if combo in MEAN_OF_CVS_FOB_COMBOS:
+                quantities.extend(_fob_sigma_macros("mean_of_cvs", combo, None))
             continue
         samples_3d, names = loaded
         samples_sub = _subsample_draws_3d(samples_3d)
         del samples_3d
+        if combo in MEAN_OF_CVS_FOB_COMBOS:
+            fob_cv = _mean_of_cvs_fob(samples_sub, names, truth_cvs)
+            for pn, _tex, plain in SHAME_FOB_PARAMS:
+                print(f"  FoB over CVs {plain}: {fob_cv[pn]:.3g} sigma")
+            quantities.extend(_fob_sigma_macros(
+                "mean_of_cvs", combo, fob_cv,
+                note="; pipeline shift |<mean>-truth|/<std> over the 1000 CV mocks at the SHAMe fid truth"
+                     + _k_note("cvindiv", "", (combo,))))
+        if combo not in combos_err:
+            del samples_sub
+            continue
         errs_cv[combo] = _posterior_errs_per_obs_ensemble(
             combo,
             test_mode="cvindiv",

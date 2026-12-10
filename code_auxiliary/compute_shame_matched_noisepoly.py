@@ -2,7 +2,7 @@
 
 Polynomial "emulator" of P(k) and B(k1,k2,k3) on the phase-matched muchisimocks fields as a
 function of the noise amplitudes, for the noise-model test in
-notebooks/2026-11-12_final_checks.ipynb (section 2.4).
+notebooks/2026-11-16_planning_for_v2.ipynb (section 6.5).
 
 The tracer is linear in the noise amplitudes,
     t = c_0 + sum_j A_j c_j,

@@ -2,7 +2,7 @@
 
 k_max^{P_gm} slice of P+P_gm+B with the NEW fiducial hyperparameters (top 3 of the kpgm0.37/kb0.24 sweep, models
 ``_best-rand16-topkpgm0.37[_nbest{n}]``), kp0.37 and kb0.24 throughout, kpgm over data_loader.K_CUTS. Redoes the
-old-hyperparameter slice (make_kpgm37_checks_rand16.py, notebooks/2026-11-19_v2_checks.ipynb §6) so the paper's kpgm
+old-hyperparameter slice (make_kpgm37_checks_rand16.py, notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.2) so the paper's kpgm
 figure uses the fiducial hyperparameters; the old slice stays as the hyperparameter-transfer appendix check.
 
 Every point is a fresh training: at the sweep cut (kpgm0.37) the members are seed 1 of each setting, which already

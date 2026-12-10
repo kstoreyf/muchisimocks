@@ -88,6 +88,20 @@ TAGS_MASK_FID = [mask for _, mask in FIDUCIAL_CONFIGS]
 # pk, pk+pgm, pk+bispec, pk+bispec+pgm at the fiducial cuts (generate_config_inference.FIDUCIAL_MASKS)
 COLORS_FID = ["#79D0EC", "#6BB756", "#9D86E0", "#B32168"]
 N_ENSEMBLE_DRAWS = 5000
+# Contour figures (3, 6, 7, A, B): KDE contours (2x ChainConsumer's default bandwidth, 40-point grid) of a 30k-draw
+# equal-weight ensemble mixture (all K=3 x 10k member draws). The plotter default (8-bin histograms, smooth 4) gave
+# blocky, cut-off contours; smoothed fine histograms stayed noisy (user, 2026-12-08). The KDE is variance-preserving
+# (plotter._use_variance_preserving_kde, 2026-12-09): ChainConsumer's own KDE drew contours x1.18 (1D) / x1.32 (2D)
+# wider than the samples at kde 2, 10k draws, and kde 1 (x1.03 / x1.07 at 30k) was too bumpy. Overlaid chains still
+# share n (Fig A). FoB / FoM numbers keep N_ENSEMBLE_DRAWS.
+CONTOUR_N_DRAWS = 30000
+CONTOUR_KDE = 2.0
+CONTOUR_KDE_GRID = 40
+
+
+def _contour_smoothing(n_chains, grid=CONTOUR_KDE_GRID):
+    """plot_contours_inf kwargs for the KDE contours of the paper contour figures."""
+    return dict(bins_list=[grid] * n_chains, smooths=[0] * n_chains, kdes=[CONTOUR_KDE] * n_chains)
 
 STAT_LABELS_SHORT = {
     "pk": r"$P_\mathrm{gg}$",
@@ -100,8 +114,11 @@ TAG_MOCK_SHAME = "_nbar0.00022"
 
 param_names_key, param_names_key_rp = utils_plot.get_param_names_key()
 PARAM_NAMES_ZOOM = list(param_names_key)
-# fiducial contour figures (Figs 3, 6, A): the key parameters plus the quadratic biases (user, 2026-12-07)
+# fiducial contour figures (Figs 3, 6): the key parameters plus the quadratic biases (user, 2026-12-07;
+# Fig A back to the key parameters only, 2026-12-08)
 PARAM_NAMES_CONTOURS = PARAM_NAMES_ZOOM + ["b2", "bs2"]
+# Figs 3 and 6 also show the Laplacian bias b_lap (user, 2026-12-08); Fig 6 has no b_lap truth (SHAMe fit only)
+PARAM_NAMES_CONTOURS_BL = PARAM_NAMES_CONTOURS + ["bl"]
 idx_obs = 0
 
 extents = {**genp.get_bounds("cosmo"), **genp.get_bounds("bias")}
@@ -126,6 +143,7 @@ def _contour_extents(param_names, base):
     return {pn: base[pn] for pn in param_names if pn in PARAM_NAMES_ZOOM and pn in base}
 FIGSIZE_ALL_PARAMS = (9, 9)
 FONTSIZE_LEGEND = 12
+FONTSIZE_LEGEND_FID_CONTOURS = 16  # Figs 3 and 6 (user, 2026-12-09: legends too small at 12)
 # Contour legend (passed through plot_fiducial_contours / plot_contours_inf):
 #   legend_location=(row, col)  subplot that owns the legend; (0, 1) = empty cell
 #                               right of the first 1D hist on a 3-param corner
@@ -273,10 +291,10 @@ STAT_COMBOS_OVERALL = [
 ]
 # each statistic stops at its own fiducial cut; dashed lines mark the caps that fall inside the plotted range
 KCUTS_OVERALL_CAP_LINES = sorted({c for st, c in KCUT_FID_OVERALL_CAPS.items() if st != "pk" and c < max(K_OVERALL)})
+# only the bispectrum limit is stated: P_gm's fiducial cut equals P_gg's (0.37), the top of the range (user, 2026-12-08)
 KMAX_OVERALL_XLABEL = "\n".join([
     r"$k_{\mathrm{max}}^{\mathrm{all}}\,[h/\mathrm{Mpc}]$",
-    rf"(each statistic capped at its fiducial: $k_{{\mathrm{{max}}}}^{{B}}\leq {KCUT_FID_OVERALL_CAPS['bispec']:.2f}$, "
-    rf"$k_{{\mathrm{{max}}}}^{{P_{{\mathrm{{gm}}}}}}\leq {KCUT_FID_OVERALL_CAPS['pgm']:.2f}$)",
+    rf"($k_{{\mathrm{{max}}}}^{{B}} = \min(k_{{\mathrm{{max}}}}^{{\mathrm{{all}}}},\,{KCUT_FID_OVERALL_CAPS['bispec']:.2f})$)",
 ])
 KMAX_XLIM = (0.09, 0.385)  # shared by fig 8 / 9
 
@@ -431,12 +449,14 @@ def ensemble_samples_exist(*, test_mode="shame", tag_mock=TAG_MOCK_SHAME):
     return keep
 
 
-def load_fiducial_ensemble_samples_list(*, test_mode="shame", tag_mock=TAG_MOCK_SHAME):
-    """Build samples_list / labels / colors / tags for plot_contours_inf."""
+def load_fiducial_ensemble_samples_list(*, test_mode="shame", tag_mock=TAG_MOCK_SHAME, n_total=None):
+    """Build samples_list / labels / colors / tags for plot_contours_inf (n_total default CONTOUR_N_DRAWS)."""
+    n_total = n_total or CONTOUR_N_DRAWS
     samples_list, labels, colors, tags_inf, keep_idx = [], [], [], [], []
     for i, ((statistics, mask), color) in enumerate(zip(FIDUCIAL_CONFIGS, COLORS_FID)):
         samples, param_names, err = _ensemble_samples_for(
             statistics, mask, test_mode=test_mode, tag_mock=tag_mock,
+            n_total=n_total,
         )
         if samples is None:
             print(f"  ensemble missing [{get_stat_label_short(statistics)}]: {err}")
@@ -551,6 +571,7 @@ def plot_fiducial_contours(
             unreparameterize=unreparameterize,
             add_truth=add_truth,
             samples_list=samples_list,
+            **_contour_smoothing(n),
             show=False,
         )
     else:
@@ -579,6 +600,7 @@ def plot_fiducial_contours(
             loc_legend=loc_legend,
             unreparameterize=unreparameterize,
             add_truth=add_truth,
+            **_contour_smoothing(len(idxs)),
             show=False,
         )
     if save_name is not None and fig is not None:
@@ -1854,8 +1876,8 @@ def plot_fig2_statistics_ranges(save_name="fig2_statistics_ranges"):
 # =============================================================================
 
 def plot_fig3_cosmic_variance_contours(save_name="fig3_cosmic_variance_contours", *, param_names=None):
-    """CV-mean posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS."""
-    param_names = list(param_names or PARAM_NAMES_CONTOURS)
+    """CV-mean posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS_BL."""
+    param_names = list(param_names or PARAM_NAMES_CONTOURS_BL)
     tags_inf, labels, colors, tags_test, keep, theta_full, _, param_vary = setup_fixed_mean_test()
     print("keep (top-model samples on disk):", keep)
     print("ensemble keep (cvmean):", ensemble_samples_exist(test_mode="cvmean"))
@@ -1875,8 +1897,9 @@ def _contour_legend_kw(param_names):
     """Legend placement for the fiducial contour figures: the 3-parameter layout (slightly above LOC_LEGEND), or
     the top-right empty panel for more parameters (as Fig 7 with b2, bs2)."""
     if len(param_names) <= len(PARAM_NAMES_ZOOM):
-        return dict(loc_legend=(LOC_LEGEND[0], LOC_LEGEND[1] + 0.08))
-    return dict(legend_location=(0, 2), legend_loc="upper left", loc_legend=(0.0, 1.0))
+        return dict(loc_legend=(LOC_LEGEND[0], LOC_LEGEND[1] + 0.08), fontsize_legend=FONTSIZE_LEGEND_FID_CONTOURS)
+    return dict(legend_location=(0, 2), legend_loc="upper left", loc_legend=(0.0, 1.0),
+                fontsize_legend=FONTSIZE_LEGEND_FID_CONTOURS)
 
 
 # =============================================================================
@@ -2087,8 +2110,9 @@ def plot_fig5_coverage_pp_center(save_name=None, n_center_pts=None):
 # =============================================================================
 
 def plot_fig6_shame_contours(save_name="fig6_shame_contours", *, param_names=None):
-    """SHAMe posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS."""
-    param_names = list(param_names or PARAM_NAMES_CONTOURS)
+    """SHAMe posteriors of every statistic combination; param_names default PARAM_NAMES_CONTOURS_BL.
+    No truth marker for b_lap (bl): the SHAMe value is only a fit (as Figs 7 and B2)."""
+    param_names = list(param_names or PARAM_NAMES_CONTOURS_BL)
     tags_inf, labels, colors, tags_test, keep, param_vary, _ = setup_shame_test()
     print("keep (top-model samples on disk):", keep)
     print("ensemble keep (shame):", ensemble_samples_exist(test_mode="shame", tag_mock=TAG_MOCK_SHAME))
@@ -2096,7 +2120,7 @@ def plot_fig6_shame_contours(save_name="fig6_shame_contours", *, param_names=Non
     plot_fiducial_ensemble_contours(
         test_mode="shame",
         tag_mock=TAG_MOCK_SHAME,
-        theta_show=np.array([theta_dict.get(pn, np.nan) for pn in param_names]),
+        theta_show=np.array([np.nan if pn == "bl" else theta_dict.get(pn, np.nan) for pn in param_names]),
         extents=_contour_extents(param_names, extents_contours),
         param_names=param_names,
         save_name=save_name,
@@ -2126,7 +2150,7 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
     shades matched by n̄); K-member ensemble mixtures (default N_ENSEMBLE_K; k_members=1 = top model only).
     Matched and SHAMe share ICs and the bias/noise truth.
     all_params=True: every varied cosmological and bias parameter (no noise amplitudes) instead of
-    (Ω_c, σ8, b1); no truth marker for b_lap (as figB2).
+    (Ω_c, σ8, b1); no truth marker for b_lap (as figB).
     param_names: explicit list of parameters to plot (overrides all_params), e.g. adding b2 / bs2.
     statistics: statistic combo at its fiducial cuts (default P + P_gm + B, the paper figure); titled when given,
     SHAMe contours in that combo's paper color.
@@ -2162,7 +2186,7 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
             samples, missing = load_ensemble_member_samples(
                 statistics_full, tag_mask_nbar,
                 test_mode=test_mode, tag_mock=tag_mock, k_members=k_members,
-                n_total=N_ENSEMBLE_DRAWS,
+                n_total=CONTOUR_N_DRAWS,
             )
             if samples is None:
                 missing_b.append((label, "; ".join(missing)))
@@ -2212,7 +2236,7 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
         truth_cols.append(shades_noisy[i])
 
     extents_b_nbar = extents_contours.copy()
-    extents_b_nbar["b1"] = [0.3, 0.60]
+    extents_b_nbar["b1"] = [0.25, 0.60]   # the n̄ = 5.4e-4 posteriors reach below 0.3 (clipped there before)
     if big:   # zoom on the key parameters; the other bias parameters use the samples' range
         extents_b_nbar = {pn: extents_b_nbar[pn] for pn in PARAM_NAMES_ZOOM}
     extents_b_nbar.update(extents or {})
@@ -2230,7 +2254,8 @@ def plot_fig7_noise_impact_contours_nbars(save_name="fig7_noise_impact_contours_
         fontsize_legend=12 if big else 8,
         legend_location=(0, 2) if big else (0, 1),
         legend_loc="upper left",
-        loc_legend=(0.0, 1.0) if big else (-0.05, 1.12),   # 6 entries: clear the σ8 panel (zoom)
+        loc_legend=(0.0, 1.0) if big else (0.12, 1.12),   # 6 entries: clear the σ8 panel (zoom)
+        **_contour_smoothing(len(samples_list)),
         samples_list=samples_list,
         add_truth=True,
         truth_locations=truth_locs,
@@ -2635,8 +2660,8 @@ def _set_figA_legend(fig, *, color_mean, bbox_to_anchor, fontsize=10):
 def plot_figA_mean_vs_indiv_means_contours(
     save_name="figA_mean_vs_indiv_means_contours", *, param_names=None,
 ):
-    """A1 style with K=3 ensemble: CV-mean mix + grey rand + brown recentered + θ̄."""
-    param_names = list(param_names or PARAM_NAMES_CONTOURS)
+    """A1 style with K=3 ensemble: CV-mean mix + grey rand + brown recentered + θ̄. Default: the key parameters."""
+    param_names = list(param_names or PARAM_NAMES_ZOOM)
     statistics_row = list(STATISTICS_FULL_ROW)
     tag_masks_row = TAG_MASK_FULL
     color_mean = COLORS_FID[3]
@@ -2645,7 +2670,7 @@ def plot_figA_mean_vs_indiv_means_contours(
     # Ensemble CV-mean mixture (colored contour).
     mix_rp, missing_mean = load_ensemble_member_samples(
         statistics_row, tag_masks_row,
-        test_mode="cvmean", k_members=N_ENSEMBLE_K, n_total=N_ENSEMBLE_DRAWS,
+        test_mode="cvmean", k_members=N_ENSEMBLE_K, n_total=CONTOUR_N_DRAWS,
     )
     if mix_rp is None:
         raise FileNotFoundError(
@@ -2720,6 +2745,16 @@ def plot_figA_mean_vs_indiv_means_contours(
     rand_samples = [samples_zoom[:, j, :] for j in obs_idx]
     n_extra = len(rand_samples)
     print(f"overlaying {n_extra} random indiv. posteriors, obs_idx={obs_idx}")
+    # Every chain at the CV-mean draw count, so all get the same KDE bandwidth (with ChainConsumer's own KDE the 500k
+    # pooled recentered draws looked ~15% (1D) / 20% (2D) narrower relative to the 10k CV-mean mixture; 2026-12-09)
+    rng_sub = np.random.default_rng(11)
+
+    def _subsample(s):
+        s = s[np.all(np.isfinite(s), axis=1)]
+        return s[rng_sub.choice(len(s), size=min(CONTOUR_N_DRAWS, len(s)), replace=False)]
+
+    rand_samples = [_subsample(s) for s in rand_samples]
+    pooled_recentered = _subsample(pooled_recentered)
 
     _, _, _, _, _, theta_full, _, param_vary = setup_fixed_mean_test()
     theta_show = np.array([theta_full[param_vary.index(pn)] for pn in param_names])
@@ -2734,9 +2769,8 @@ def plot_figA_mean_vs_indiv_means_contours(
     # 1D: mean keeps bar shade; brown recentered is outline-only (match 2D contours)
     bar_shades = [True] + [False] * n_extra + [False]
     linewidths = [LW_MEAN_A] + [LW_RAND_A] * n_extra + [LW_RECENTERED_A]
-    smooths = [4] + [4] * n_extra + [4]
-    bins_list = [8] + [8] * n_extra + [8]
-    kdes = [False] + [False] * n_extra + [False]
+    smoothing = _contour_smoothing(n_extra + 2)   # KDE contours, as the other contour figures
+    smooths, bins_list, kdes = smoothing["smooths"], smoothing["bins_list"], smoothing["kdes"]
     # Suppress ChainConsumer legend; we build it explicitly (rand first).
     show_label_in_legend = [False] * (n_extra + 2)
     samples_list = (
@@ -2800,44 +2834,13 @@ def plot_figA_mean_vs_indiv_means_contours(
 # Appendix B — full posteriors
 # =============================================================================
 
-def plot_figB1_cosmic_variance_full_posteriors(
-    save_name="figB1_cosmic_variance_full_posteriors",
-):
-    tags_inf, labels, colors, tags_test, keep, theta_obs_full, _, param_vary = setup_fixed_mean_test()
-    samples_list, labels_e, colors_e, tags_e, _ = load_fiducial_ensemble_samples_list(test_mode="cvmean")
-    idxs = list(range(len(samples_list)))
-    extents_all = {
-        **genp.get_bounds("cosmo"), **genp.get_bounds("bias"),
-        **genp.get_bounds("Anoise", anoise_option=ANOISE_OPTION),
-    }
-    extents_all["b1"] = extents_contours["b1"]
-    # Legend placement matches 6-11 paper notebook: loc_legend=(-3, 0.9).
-    fig = plotter.plot_contours_inf(
-        param_names=list(param_vary), idx_obs=idx_obs,
-        theta_obs_true=np.asarray(theta_obs_full, dtype=float).reshape(-1),
-        inf_methods=["sbi"] * len(idxs),
-        tags_inf=tags_e, tags_test=[""] * len(idxs),
-        colors=colors_e, labels=labels_e,
-        title=None, extents=extents_all, figsize=FIGSIZE_ALL_PARAMS,
-        fontsize_legend=16,
-        legend_location=None,
-        legend_loc=None,
-        loc_legend=(-3, 0.9),
-        unreparameterize=True,
-        samples_list=samples_list,
-        show=False,
-    )
-    if fig is not None:
-        save_figure(fig, save_name)
-    plt.show()
-
-
-def plot_figB2_shame_full_posteriors(save_name="figB2_shame_full_posteriors"):
+def plot_figB_shame_full_posteriors(save_name="figB_shame_full_posteriors"):
     tags_inf, labels, colors, tags_test, keep, param_vary, _ = setup_shame_test()
     theta_dict = data_loader.load_params_ood(DATA_MODE_TEST_SHAME, TAG_MOCK_SHAME)
     theta_obs_full = np.array([theta_dict.get(pn, np.nan) for pn in param_vary])
+    # 55 small panels: half the contour draws and a coarser KDE grid (~3.5 min)
     samples_list, labels_e, colors_e, tags_e, _ = load_fiducial_ensemble_samples_list(
-        test_mode="shame", tag_mock=TAG_MOCK_SHAME,
+        test_mode="shame", tag_mock=TAG_MOCK_SHAME, n_total=CONTOUR_N_DRAWS // 2,
     )
     extents_all = {
         **genp.get_bounds("cosmo"), **genp.get_bounds("bias"),
@@ -2868,6 +2871,7 @@ def plot_figB2_shame_full_posteriors(save_name="figB2_shame_full_posteriors"):
         loc_legend=(-3, 0.9),
         unreparameterize=True,
         samples_list=samples_list,
+        **_contour_smoothing(len(samples_list), grid=30),
         show=False,
     )
     if fig is not None:
@@ -3055,7 +3059,7 @@ def plot_figC_seed_vs_hparam_scatter(save_name="figC_seed_vs_hparam_scatter", *,
 # Best validation NLLs are parsed from the job logs (each inference.p is ~70 MB): sweep logs name the sweep's train
 # config, the W&B run id and the chunked-training lines "epoch N: val loss X (best Y, ...)"; training logs name their
 # train config. Requeued jobs append to the same log, so the last "best" is the network's best. Same parsing as the
-# shared helpers of notebooks/2026-11-19_v2_checks.ipynb (A1, B2).
+# shared helpers of notebooks/2026-11-19_v2_checks_networks_cuts.ipynb (§1.1, §2.2).
 LOG_DIR_V2 = Path("/scratch/kstoreyf/muchisimocks/logs_v2")
 FIGC_KB_TRANSFER = 0.11
 FIGC_NLL_RANGE = 1.0   # y range above the best trial (nats); worse trials are drawn at the top edge

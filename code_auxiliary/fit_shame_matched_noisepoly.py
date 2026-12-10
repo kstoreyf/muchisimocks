@@ -2,7 +2,7 @@
 
 Fit noise amplitudes on the phase-matched mock using the exact P (quadratic) / B (cubic)
 polynomials from compute_shame_matched_noisepoly.py, for several sets of noise terms.
-Results are plotted in notebooks/2026-11-12_final_checks.ipynb section 2.4.
+Results are plotted in notebooks/2026-11-16_planning_for_v2.ipynb section 6.5.
 
 Fast: the polynomial coefficients are converted once to amplitude space and averaged over
 phases and noise realizations, so each loss evaluation is a single small matrix product.

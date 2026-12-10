@@ -4,7 +4,7 @@
 # Then: grep -m1 "http://hyperion" /scratch/kstoreyf/muchisimocks/logs_v2/jupyter_server-<jobid>.out
 # and in VSCodium: Select Kernel -> Existing Jupyter Server -> paste that URL.
 #SBATCH --qos=regular
-#SBATCH --time=12:00:00
+#SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --output=/scratch/kstoreyf/muchisimocks/logs_v2/%x-%j.out

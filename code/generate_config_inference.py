@@ -21,7 +21,7 @@ TAG_SWEEP = f"-rand{SWEEP_NUM_RUNS}"  # sweep/best dir suffix; single source of 
 # Scale cuts (labels from data_loader.K_CUTS; a cut keeps every bin with top edge <= label).
 # SWEEP_MASKS: where hyperparameter sweeps are run (and named); models at other cuts reuse
 # that sweep's hyperparameters. FIDUCIAL_MASKS: the analysis fiducial (currently the same).
-# 2026-11-22: fiducial k_max^{P_gm} moved 0.24 -> 0.37 (notebooks/2026-11-19_v2_checks.ipynb §6).
+# 2026-11-22: fiducial k_max^{P_gm} moved 0.24 -> 0.37 (notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.2).
 SWEEP_MASKS = {"pk": "_kp0.37", "bispec": "_kb0.24", "pgm": "_kpgm0.37"}
 FIDUCIAL_MASKS = dict(SWEEP_MASKS)
 # Best-mode model names say which sweep their hyperparameters come from, for statistics whose

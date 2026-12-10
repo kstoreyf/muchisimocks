@@ -1,6 +1,6 @@
 """make_fresh_fid_rand16.py
 
-Three small batches agreed 2026-11-22 (notebooks/2026-11-19_v2_checks.ipynb §7, 2026-11-22_paper_figures.ipynb):
+Three small batches agreed 2026-11-22 (notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.3, 2026-11-22_paper_figures.ipynb):
 
 1. kb-slice failed-member retrains (kbslice_retrain_rand16.txt). Standing rule: a member whose best val NLL is more than
    0.4 nats above the best member at its cut is a failed training; it is retrained with the next seed, which replaces it.

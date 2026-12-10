@@ -3,7 +3,7 @@
 Hyperparameter re-tuning at two convergence-grid anchor points (user, 2026-12-07): do the hyperparameters tuned at the
 fiducial training set (10000 cosmologies x bx 32 = 320k) transfer to smaller training sets? Anchors (n_cosmo, bx):
 (2000, 4) = 8k and (6000, 8) = 48k, ~evenly spaced in log N_train with the fiducial 320k. All 4 combos at the fiducial
-cuts (P and P+P_gm+B first). Compared in notebooks/2026-11-19_v2_checks.ipynb §G.
+cuts (P and P+P_gm+B first). Compared in notebooks/2026-11-24_v2_checks_calibration.ipynb §3.
 
 1. Sweeps (submitted 2026-12-07 with the N_TRAIN / BX override of code/submit_scripts/submit_inf_train_sweep.sh):
      N_TRAIN=2000 BX=4 bash code/submit_scripts/submit_inf_train_sweep.sh pk [pgm] [bispec]

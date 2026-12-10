@@ -45,7 +45,7 @@ BOUNDS = {
         "An_gaussian": [0.0, 2.0],
     },
     # v2 (2026-11-15): ~1.5x the largest |A| fit on the phase-matched SHAMe mocks over 3 densities and
-    # 3 bias choices (notebooks/2026-11-12_final_checks.ipynb §2.5). Symmetric: A_homog -> 0 for dense
+    # 3 bias choices (notebooks/2026-11-16_planning_for_v2.ipynb §6.5). Symmetric: A_homog -> 0 for dense
     # tracers, so the global-sign duplicate can't be removed with a bound.
     "Anoisemult": {
         'An_homog':  [-5.0, 5.0],

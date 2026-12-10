@@ -13,7 +13,7 @@ inner500; merge_coverage_subsets.py then writes their full 1000-row coverage fil
 Third list (fiducial_cv_top_rand16.txt), test only: the cosmic-variance set (_cvshamev2_p0_n1000) for the fiducial
 top model, the mean (Figs 3, B1), seeds 0 and 1. (App A's 1000 individual realizations: deferred, user 2026-11-23.)
 
-kb0.24 is still provisional (notebooks/2026-11-19_v2_checks.ipynb B3/B4).
+kb0.24 is still provisional (notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.3/§2.4).
 
 Run with env_v2.sh sourced (seconds; login node is fine):
   python make_conv_grid_rand16.py

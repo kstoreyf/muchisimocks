@@ -1,7 +1,7 @@
 """make_kbslice_top3_rand16.py
 
 1D k_max^B slice with top-3 hyperparameter ensembles (kp0.37 throughout), to choose the fiducial k_max^B.
-Agreed 2026-11-22 after the kpgm slice (notebooks/2026-11-19_v2_checks.ipynb §6) settled k_max^{P_gm} = 0.37.
+Agreed 2026-11-22 after the kpgm slice (notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.2) settled k_max^{P_gm} = 0.37.
 
 - P+P_gm+B at kpgm0.37: top 3 settings of the kpgm0.37/kb0.24 sweep (best_runs.txt lines 0-2, model names
   ``_best-rand16-topkpgm0.37[_nbest{n}]``), all 9 kb in data_loader.K_CUTS.

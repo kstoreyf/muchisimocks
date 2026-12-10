@@ -2,7 +2,7 @@
 
 Retire one trial of a v2 W&B sweep so the sweep can draw a replacement (agreed 2026-11-23 for the P+P_gm+B
 kpgm0.37/kb0.24 sweep: trial 0jwzywhf, best_runs.txt line 2, fails the 0.4-nat rule at kb 0.27-0.37 in the kb slice
-even after a seed-1 retrain, i.e. its hyperparameters don't transfer; notebooks/2026-11-19_v2_checks.ipynb §7, §9).
+even after a seed-1 retrain, i.e. its hyperparameters don't transfer; notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.3, §2.4).
 
 Nothing is deleted locally; everything is moved under <results_sbi>/retired_sweep_trials/<sweep dir>/:
   - the trial dir                          -> <run_id>/

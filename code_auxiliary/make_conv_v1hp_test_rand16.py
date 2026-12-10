@@ -1,6 +1,6 @@
 """make_conv_v1hp_test_rand16.py
 
-Hyperparameter-transfer test for the convergence grid (notebooks/2026-11-19_v2_checks.ipynb §F/§G, 2026-12-07).
+Hyperparameter-transfer test for the convergence grid (notebooks/2026-11-24_v2_checks_calibration.ipynb §1/§2, 2026-12-07).
 v2's P-only grid networks are overconfident in sigma8 at N_train ~16k-64k (68% coverage 0.63 at 16k vs v1's 0.76),
 which v1 was not. v2 hyperparameters (h512, lr 1e-4, bs 256) were tuned at N_train = 320k; v1's (h128, lr 3e-4,
 bs 32) at the same size but are smaller. Question: do v1's hyperparameters fix the mid-N_train calibration?

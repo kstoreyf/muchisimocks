@@ -10,6 +10,39 @@ import utils_inference
 #from utils_inference import chi2      # used in some plotting helpers
 
 
+def _use_variance_preserving_kde():
+    """Replace ChainConsumer's KDE (MegKDE) by a variance-preserving one, for every KDE contour (kde=...).
+
+    MegKDE adds a Gaussian kernel of width bw = 2*kde*n^(-1/(4+d)) (in units of the whitened samples), so contours
+    come out wider than the samples by sqrt(1 + bw^2) (x1.32 in 2D at kde 2, 10k draws) and the inflation depends on
+    the draw count. Kernel shrinkage (Liu & West 2001): pull the whitened samples toward their mean by sqrt(1 - bw^2)
+    first, so the density keeps the samples' covariance at any bandwidth (68% intervals within ~2% of the sample
+    quantiles in tests). Large bw makes skewed shapes more Gaussian (median toward the mean); needs bw < 1.
+    (2026-12-09)
+    """
+    import chainconsumer.analysis
+    import chainconsumer.helpers
+    from chainconsumer.kde import MegKDE
+    from scipy import spatial
+
+    if getattr(chainconsumer.helpers.MegKDE, "_variance_preserving", False):
+        return
+
+    class ShrinkMegKDE(MegKDE):
+        _variance_preserving = True
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.sigma >= 1:
+                print(f"Warning: KDE bandwidth {self.sigma:.2f} >= 1 sample sigma; density collapses to a Gaussian "
+                      "with the samples' covariance (use more draws or a smaller kde factor)")
+            self.d = self.d * np.sqrt(max(1.0 - self.sigma ** 2, 0.0))
+            self.tree = spatial.cKDTree(self.d)
+
+    chainconsumer.analysis.MegKDE = ShrinkMegKDE
+    chainconsumer.helpers.MegKDE = ShrinkMegKDE
+
+
     
     
 
@@ -892,8 +925,9 @@ def plot_contours_inf(param_names, idx_obs, theta_obs_true,
     
     # Create chains for chainconsumer - only include chains that have at least one parameter
     import chainconsumer
+    _use_variance_preserving_kde()
     c = chainconsumer.ChainConsumer()
-    
+
     for chain_data in all_chains_data:
         available_in_this_chain = []
         param_mapping = {}
@@ -1041,7 +1075,8 @@ def plot_contours_inf(param_names, idx_obs, theta_obs_true,
                 if pn in names_theta:
                     j = names_theta.index(pn)
                     if j < len(theta_vec):
-                        truth_loc[pn] = float(theta_vec[j])
+                        if np.isfinite(theta_vec[j]):   # NaN = no truth marker for this parameter
+                            truth_loc[pn] = float(theta_vec[j])
                     else:
                         print(
                             f"Warning: Parameter {pn} (index {j}) not found in theta_obs_true "
@@ -1188,8 +1223,9 @@ def plot_contours_inf_reparam(param_names, idx_obs, theta_obs_true,
     
     # Create chains for chainconsumer - only include chains that have at least one parameter
     import chainconsumer
+    _use_variance_preserving_kde()
     c = chainconsumer.ChainConsumer()
-    
+
     for chain_data in all_chains_data:
         # Build list of parameters to include for this chain
         available_in_this_chain = []

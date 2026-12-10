@@ -82,7 +82,7 @@ ENSEMBLE_SCHEMES = {
     "seeds": ["", "_seed1", "_seed2"],             # top setting, seeds 0-2
     # top-3 settings, but never the sweep trials themselves: where a member would be a sweep trial (seed 0 at the
     # sweep cut with the sweep's bx / n_train), use its seed-1 retrain instead. The sweep trials were selected on val
-    # loss, so their posteriors are biased in width (winner's curse; notebooks/2026-11-19_v2_checks.ipynb §6c, §7).
+    # loss, so their posteriors are biased in width (winner's curse; notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.2c, §2.3).
     # Used for the FoB / FoM vs k_max figures, where the sweep cut must be on the same footing as the other cuts.
     "top3_fresh": ["", "_nbest1", "_nbest2"],
 }

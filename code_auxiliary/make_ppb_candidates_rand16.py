@@ -3,7 +3,7 @@
 Candidates for the P+P_gm+B 3rd ensemble setting (2026-11-23). The current setting 3 (bydsd9rq, 128 wide) is
 0.43-0.89 nats behind the best member at every kb; the next-best random trials are also 128 wide. Before adopting
 one, train it where the old setting 3 failed worst (kb0.27, kb0.37; kpgm0.37, kp0.37), seed 0, and apply the 0.4-nat
-rule against the members already there (notebooks/2026-11-19_v2_checks.ipynb B3).
+rule against the members already there (notebooks/2026-11-19_v2_checks_networks_cuts.ipynb §2.3).
 
   --nth 3 4  : best_runs.txt lines 3, 4 (choose_best_run.py --n-passing 6; expected 1npeh1qm, 1qop6100), models
                _best-rand16-topkpgm0.37_nbest{n}
